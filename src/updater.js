@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const axios = require('axios');
 
 const PRICETAB_PATH = path.join(process.env.DATA_DIR || './data', 'PRICETAB.TXT');
+const PRODUCT_ROW = /^[^\s|]+\|[^|\r\n]+\|[+-]?\d+(?:[.,]\d+)*(?:\||\r?$)/m;
 
 const state = {
   lastUpdate: null,
@@ -48,13 +49,10 @@ async function fetchPricetab() {
     timeout: 30000,
   });
 
-  const contentType = (response.headers['content-type'] || '').toLowerCase();
-  let content;
-
-  if (contentType.startsWith('text/')) {
-    content = Buffer.from(response.data).toString('utf8');
-  } else {
-    content = Buffer.from(response.data);
+  const content = Buffer.from(response.data);
+  if (!PRODUCT_ROW.test(content.toString('utf8'))) {
+    const contentType = response.headers['content-type'] || 'sem Content-Type';
+    throw new Error(`PRICETAB.TXT inválido (HTTP ${response.status}, ${contentType}). Verifique a URL e a autenticação da origem.`);
   }
 
   return content;
@@ -83,7 +81,13 @@ async function update() {
 
   // Garante que o diretório existe
   fs.mkdirSync(path.dirname(PRICETAB_PATH), { recursive: true });
-  fs.writeFileSync(PRICETAB_PATH, newContent);
+  const tempPath = `${PRICETAB_PATH}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, newContent);
+    fs.renameSync(tempPath, PRICETAB_PATH);
+  } finally {
+    fs.rmSync(tempPath, { force: true });
+  }
 
   state.lastUpdate = new Date();
   state.lastStatus = 'updated';
