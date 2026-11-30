@@ -1,6 +1,9 @@
 # Dependências
 node_modules/
 
+# Configuração local
+/.env
+
 # Dados em runtime (gerenciados via volume Docker em produção)
 data/
 
